@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review map</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(14px,3vw,44px);max-width:1280px;background:#f4f6fa;color:#16253b;font:15px/1.5 system-ui,sans-serif}
+h1,h2,h3,p{margin:0 0 .6rem}h1{font-size:1.65rem}h2{font-size:1.25rem}h3{font-size:1rem;margin-top:1em}
+a,small,footer{color:#425775}small{display:block}footer{margin-top:1rem}
+button,select{font:inherit;background:white;color:inherit;border:1px solid #bcc9da;padding:6px 12px;border-radius:8px;cursor:pointer}
+button:hover,button:focus-visible{border-color:#1859bf}button:disabled{opacity:.5;cursor:default}
+nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+nav{position:sticky;top:0;background:#f4f6fa;z-index:1;padding:8px 0}
+#progress{margin-right:auto}
+section,article{border:1px solid #dbe2ec;border-radius:14px;background:white;padding:18px;overflow-wrap:anywhere}
+section{overflow:auto;max-height:54vh;background:#edf1f7;padding:0}
+#graph{position:relative;margin:auto;width:max-content}
+svg{position:absolute;inset:0;pointer-events:none}
+.node{position:absolute;width:180px;height:64px;line-height:1.3;overflow:hidden}
+.node b,.node small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.related{border-color:#5284cb}.active{background:#17498d;color:white}.active small{color:#e3efff}
+main{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+article{min-width:0}aside button{display:block;width:100%;text-align:left;margin-top:8px}
+.issue{color:#ad2439}.question{color:#815408}.nit{color:#405375}
+@media(max-width:720px){main{grid-template-columns:1fr}}
+</style>
+<header></header>
+<nav>
+<label>Depth <select id="depth"></select></label>
+<span id="progress"></span>
+<button id="prev">Previous</button><button id="next">Next</button>
+<label><input type="checkbox" id="done"> Reviewed</label>
+</nav>
+<section aria-label="Change graph"><div id="graph"></div></section>
+<main><article id="detail" aria-live="polite"></article><article><aside></aside></article></main>
+<footer></footer>
+<script type="application/json" id="review-data">
+{
+  "REVIEW_META":{"label":"Local branch","title":"Example change","source":"Diff and check results"},
+  "LEVELS":["Goal","Concern"],
+  "NODES":[
+    {"id":"goal","label":"Example change","sub":"Goal","level":0,"summary":"Explain the intent.","checks":[],"files":[],"flags":[]},
+    {"id":"validation","label":"Validation","sub":"Input handling","level":1,"summary":"Check user input.","checks":["Check empty input."],"files":[{"path":"src/example","add":5,"del":1,"line":8}],"flags":[{"sev":"question","text":"Should empty values be accepted?"}]}
+  ],
+  "EDGES":[{"from":"goal","to":"validation"}],
+  "REVIEW_PATH":["goal","validation"]
+}
+</script>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const {REVIEW_META:meta, LEVELS, NODES, EDGES, REVIEW_PATH:path} = JSON.parse($('#review-data').textContent);
+const nodes = new Map(NODES.map(n => [n.id,n]));
+const depth = $('#depth'), graph = $('#graph'), detail = $('#detail');
+const files = NODES.flatMap(n => n.files);
+const severity = ['issue','question','nit'];
+const flags = NODES.flatMap(n => n.flags.map(f => ({...f,node:n})))
+  .sort((a,b) => severity.indexOf(a.sev)-severity.indexOf(b.sev));
+const key = JSON.stringify(['review',location.pathname,meta.label,meta.revision || meta.source]);
+let reviewed = new Set(), selected = 'goal';
+try { reviewed = new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch {}
+function add(parent,tag,text,css='') {
+  const el = document.createElement(tag);
+  el.className = css;
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function link(parent,text,url) {
+  if (!/^https?:\/\//i.test(url || '')) return add(parent,'span',text);
+  const el = add(parent,'a',text);
+  el.href = url;
+  el.rel = 'noreferrer';
+  return el;
+}
+function jump(parent,text,id,css) {
+  const el = add(parent,'button',text,css);
+  el.onclick = () => select(id);
+  return el;
+}
+const header = $('header');
+document.title = [meta.label,meta.title].join(' · ');
+add(header,'h1',document.title);
+const stats = add(header,'div','','row');
+link(stats,meta.ticket || 'Review',meta.url);
+add(stats,'span',files.length+' files · +'+files.reduce((s,f)=>s+f.add,0)+' −'+files.reduce((s,f)=>s+f.del,0));
+add($('footer'),'small',meta.source);
+LEVELS.forEach((label,i) => { if(i) add(depth,'option',label).value = i; });
+depth.value = LEVELS.length-1;
+depth.onchange = () => select(nodes.get(selected).level > +depth.value ? 'goal' : selected);
+$('#prev').onclick = () => select(path[path.indexOf(selected)-1]);
+$('#next').onclick = () => select(path[path.indexOf(selected)+1]);
+$('#done').onchange = e => {
+  if(e.target.checked) reviewed.add(selected);
+  else reviewed.delete(selected);
+  try { localStorage.setItem(key,JSON.stringify([...reviewed])); } catch {
+    $('#progress').title = 'Storage unavailable. Progress lasts until this page closes.';
+  }
+  select(selected);
+};
+add($('aside'),'h2','Findings · '+flags.length);
+for(const f of flags) jump($('aside'),f.sev+' · '+f.node.label+' — '+f.text,f.node.id,f.sev);
+
+function draw() {
+  graph.replaceChildren();
+  const rows = LEVELS.slice(0,+depth.value+1).map(()=>[]);
+  for(const id of path) {
+    const n = nodes.get(id);
+    rows[n.level]?.push(n);
+  }
+  const width = Math.max(...rows.map(row=>row.length))*200+20;
+  const height = rows.length*110;
+  graph.style.width = width+'px';
+  graph.style.height = height+'px';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('width',width);
+  svg.setAttribute('height',height);
+  graph.append(svg);
+  const related = new Set([selected]);
+  for(const [a,b] of [['from','to'],['to','from']]) {
+    const seen = new Set([selected]);
+    for(const id of seen) for(const edge of EDGES) {
+      if(edge[a]===id) seen.add(edge[b]);
+    }
+    for(const id of seen) related.add(id);
+  }
+  const points = new Map();
+  rows.forEach((row,i)=>row.forEach((n,j)=>{
+    const x = width/2 + (j-(row.length-1)/2)*200, y = i*110+22;
+    points.set(n.id,{x,y});
+    const el = jump(graph,'',n.id,'node'+(n.id===selected?' active':related.has(n.id)?' related':''));
+    el.style.left = (x-90)+'px';
+    el.style.top = y+'px';
+    el.title = n.label+' — '+n.sub;
+    add(el,'b',(reviewed.has(n.id)?'✓ ':'')+n.label);
+    add(el,'small',(n.flags.length?'● ':'')+n.sub);
+  }));
+  for(const {from,to} of EDGES) {
+    const a = points.get(from), b = points.get(to);
+    if(!a || !b) continue;
+    const line = document.createElementNS(svg.namespaceURI,'line');
+    const stroke = related.has(from)&&related.has(to)?'#5284cb':'#b2bfd0';
+    for(const [k,v] of Object.entries({x1:a.x,y1:a.y+64,x2:b.x,y2:b.y,stroke})) line.setAttribute(k,v);
+    svg.append(line);
+  }
+  const active = graph.querySelector('.active');
+  const viewport = graph.parentElement;
+  viewport.scrollLeft = active.offsetLeft+(active.offsetWidth-viewport.clientWidth)/2;
+  viewport.scrollTop = active.offsetTop+(active.offsetHeight-viewport.clientHeight)/2;
+}
+function select(id) {
+  selected = id;
+  const n = nodes.get(id), index = path.indexOf(id);
+  if(n.level > +depth.value) depth.value = n.level;
+  $('#prev').disabled = index===0;
+  $('#next').disabled = index===path.length-1;
+  $('#done').checked = reviewed.has(id);
+  $('#progress').textContent = (index+1)+' / '+path.length+' · '+path.filter(k=>reviewed.has(k)).length+' reviewed';
+  draw();
+  detail.replaceChildren();
+  add(detail,'small',LEVELS[n.level]+' · '+n.sub);
+  add(detail,'h2',n.label);
+  add(detail,'p',n.summary);
+  for(const f of n.flags) add(detail,'p',f.sev+' — '+f.text,f.sev);
+  if(n.checks.length) add(detail,'h3','What to check');
+  for(const check of n.checks) add(detail,'div','• '+check);
+  if(n.files.length) add(detail,'h3','Files');
+  for(const file of n.files) {
+    const row = add(detail,'div','','row');
+    link(row,file.path+(file.line?':'+file.line:''),file.url);
+    add(row,'small','+'+file.add+' −'+file.del);
+  }
+  const links = add(detail,'div','','row');
+  for(const {from,to} of EDGES) {
+    if(from===id) jump(links,'↓ '+nodes.get(to).label,to);
+    if(to===id) jump(links,'↑ '+nodes.get(from).label,from);
+  }
+}
+select('goal');
+</script>
+</html>
