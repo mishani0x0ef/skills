@@ -3,37 +3,112 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Review map</title>
+<script>
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+const themeKey = 'visual-review.theme';
+let preference;
+try { preference = localStorage.getItem(themeKey); } catch {}
+function applyTheme() {
+  const dark = preference ? preference === 'dark' : systemTheme.matches;
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  for (const button of document.querySelectorAll('#theme button')) {
+    button.setAttribute('aria-pressed', button.value === document.documentElement.dataset.theme);
+  }
+}
+applyTheme();
+systemTheme.addEventListener('change', applyTheme);
+</script>
 <style>
+:root {
+  color-scheme: light;
+  --paper:#faf9f5; --card:#fffefa; --soft:#f2f0e9; --ink:#302e29; --muted:#706c63;
+  --border:#dfdcd3; --line:#b9b4aa; --accent:#b04b2b; --tint:#fcece1;
+  --green:#367052; --red:#ae3936; --gold:#875411;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper:#242421; --card:#30302c; --soft:#292925; --ink:#f2efe6; --muted:#bbb7ad;
+  --border:#494943; --line:#76746a; --accent:#f19a73; --tint:#492f25;
+  --green:#89cea6; --red:#ff9991; --gold:#ecc17f;
+}
 *{box-sizing:border-box}
-body{margin:auto;padding:clamp(14px,3vw,44px);max-width:1280px;background:#f4f6fa;color:#16253b;font:15px/1.5 system-ui,sans-serif}
-h1,h2,h3,p{margin:0 0 .6rem}h1{font-size:1.65rem}h2{font-size:1.25rem}h3{font-size:1rem;margin-top:1em}
-a,small,footer{color:#425775}small{display:block}footer{margin-top:1rem}
-button,select{font:inherit;background:white;color:inherit;border:1px solid #bcc9da;padding:6px 12px;border-radius:8px;cursor:pointer}
-button:hover,button:focus-visible{border-color:#1859bf}button:disabled{opacity:.5;cursor:default}
-nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
-nav{position:sticky;top:0;background:#f4f6fa;z-index:1;padding:8px 0}
-#progress{margin-right:auto}
-section,article{border:1px solid #dbe2ec;border-radius:14px;background:white;padding:18px;overflow-wrap:anywhere}
-section{overflow:auto;max-height:54vh;background:#edf1f7;padding:0}
-#graph{position:relative;margin:auto;width:max-content}
-svg{position:absolute;inset:0;pointer-events:none}
-.node{position:absolute;width:180px;height:64px;line-height:1.3;overflow:hidden}
+body{margin:auto;padding:clamp(16px,4vw,52px);max-width:1240px;background:var(--paper);color:var(--ink);font:15px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+h1,h2{font:normal 1.55rem/1.2 Georgia,serif;letter-spacing:-.025em;margin:0 0 12px}
+h1{font-size:clamp(1.9rem,4vw,2.7rem);margin:12px 0}
+h3,.eyebrow{font:600 12px/1.4 system-ui;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+h3{margin:22px 0 8px}
+p{margin:0 0 12px}
+small,footer,.stats,nav{color:var(--muted);font-size:13px}
+footer{margin:20px 0;font-family:ui-monospace,monospace}
+a{color:var(--accent);text-underline-offset:3px}
+button,select{font:500 13px/1.5 system-ui;background:var(--card);color:var(--ink);border:1px solid var(--border);padding:7px 12px;border-radius:9px;cursor:pointer}
+button:enabled:hover,select:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.48;cursor:default}
+.row,nav,#theme,.bar,.steps,nav label{display:flex;align-items:center;gap:10px}
+.row,nav{flex-wrap:wrap}
+.bar{justify-content:space-between}
+.bar .eyebrow{color:var(--accent)}
+#theme{background:var(--soft);border:1px solid var(--border);padding:3px;gap:2px;border-radius:24px}
+#theme button{background:transparent;border:none;color:var(--muted);padding:6px 11px;border-radius:18px;display:flex;align-items:center;gap:6px}
+#theme button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 4px #0002;color:var(--ink)}
+#theme button:hover{color:var(--accent)}
+.stats{font-variant-numeric:tabular-nums}
+.stats>:first-child{border-right:1px solid var(--border);padding-right:12px}
+.add{color:var(--green)}.issue{color:var(--red)}.question{color:var(--gold)}.nit{color:var(--muted)}
+nav{position:sticky;top:0;background:var(--paper);z-index:1;padding:16px 0;margin-top:24px;border-top:1px solid var(--border)}
+select{max-width:32vw}
+.steps{margin:auto;gap:14px}
+#progress{font-variant-numeric:tabular-nums}
+#next{background:var(--ink);color:var(--paper)}
+#done{margin:0;width:16px;height:16px;accent-color:var(--accent)}
+.track{height:4px;width:76px;background:var(--border);border-radius:4px;overflow:hidden}
+#fill{height:100%;background:var(--accent)}
+section,article,aside{border:1px solid var(--border);border-radius:16px;background:var(--card);min-width:0}
+section{overflow:auto;max-height:54vh;background:radial-gradient(var(--border) .85px,transparent 1px) center/16px 16px var(--soft)}
+#graph{position:relative;margin:auto}
+#graph svg{position:absolute;inset:0;pointer-events:none}
+.node{position:absolute;width:180px;height:64px;line-height:1.4;overflow:hidden;box-shadow:0 2px 4px #00000008;border-radius:12px}
 .node b,.node small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.related{border-color:#5284cb}.active{background:#17498d;color:white}.active small{color:#e3efff}
-main{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
-article{min-width:0}aside button{display:block;width:100%;text-align:left;margin-top:8px}
-.issue{color:#ad2439}.question{color:#815408}.nit{color:#405375}
-@media(max-width:720px){main{grid-template-columns:1fr}}
+.node b{font-size:14px;font-weight:600}
+.related{border-color:var(--line)}
+.active{color:var(--accent);border-color:var(--accent);background:var(--tint);box-shadow:0 0 0 3px var(--card)}
+main{display:grid;grid-template-columns:1.65fr 1fr;gap:18px;margin-top:18px}
+article,aside{padding:clamp(16px,2vw,26px)}
+article .eyebrow{display:block;margin-bottom:8px;color:var(--accent)}
+article .row{margin-top:10px}
+aside button{display:block;width:100%;text-align:left;margin-top:12px;padding:14px;font-weight:400;font-size:14px}
+aside strong{font-size:12px;text-transform:capitalize;margin-right:8px}
+aside small{display:block;margin-bottom:6px}
+@media(max-width:780px){
+  main{grid-template-columns:1fr}
+  nav{justify-content:space-between;gap:12px;margin-top:16px;padding:12px 0}
+  .steps{order:3;width:100%;justify-content:space-between;gap:6px}
+  .steps button{padding-inline:8px}
+  nav label{gap:6px}
+  .track{display:none}
+}
 </style>
+<div class="bar">
+  <span class="eyebrow">Review map</span>
+  <div id="theme" role="group" aria-label="Color theme">
+    <button value="light"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>Light</button>
+    <button value="dark"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M21 14a9 9 0 0 1-11-11 9.2 9.2 0 1 0 11 11Z"/></svg>Dark</button>
+  </div>
+</div>
 <header></header>
-<nav>
-<label>Depth <select id="depth"></select></label>
-<span id="progress"></span>
-<button id="prev">Previous</button><button id="next">Next</button>
-<label><input type="checkbox" id="done"> Reviewed</label>
+<nav aria-label="Review controls">
+  <label>Depth <select id="depth"></select></label>
+  <div class="steps">
+    <button id="prev">← Previous</button>
+    <span id="progress"></span>
+    <div class="track"><div id="fill"></div></div>
+    <button id="next">Next →</button>
+  </div>
+  <label><input type="checkbox" id="done"> Reviewed</label>
 </nav>
 <section aria-label="Change graph"><div id="graph"></div></section>
-<main><article id="detail" aria-live="polite"></article><article><aside></aside></article></main>
+<main><article id="detail" aria-live="polite"></article><aside></aside></main>
 <footer></footer>
 <script type="application/json" id="review-data">
 {
@@ -50,6 +125,14 @@ article{min-width:0}aside button{display:block;width:100%;text-align:left;margin
 <script>
 'use strict';
 const $ = selector => document.querySelector(selector);
+applyTheme();
+for (const button of document.querySelectorAll('#theme button')) {
+  button.onclick = () => {
+    preference = button.value;
+    applyTheme();
+    try { localStorage.setItem(themeKey, preference); } catch {}
+  };
+}
 const {REVIEW_META:meta, LEVELS, NODES, EDGES, REVIEW_PATH:path} = JSON.parse($('#review-data').textContent);
 const nodes = new Map(NODES.map(n => [n.id,n]));
 const depth = $('#depth'), graph = $('#graph'), detail = $('#detail');
@@ -81,10 +164,13 @@ function jump(parent,text,id,css) {
 }
 const header = $('header');
 document.title = [meta.label,meta.title].join(' · ');
-add(header,'h1',document.title);
-const stats = add(header,'div','','row');
-link(stats,meta.ticket || 'Review',meta.url);
-add(stats,'span',files.length+' files · +'+files.reduce((s,f)=>s+f.add,0)+' −'+files.reduce((s,f)=>s+f.del,0));
+add(header,'h1',meta.title);
+const stats = add(header,'div','','row stats');
+link(stats,meta.label,meta.url);
+if (meta.ticket) add(stats,'span',meta.ticket);
+add(stats,'span',files.length+(files.length===1?' file':' files'));
+add(stats,'span','+'+files.reduce((s,f)=>s+f.add,0),'add');
+add(stats,'span','−'+files.reduce((s,f)=>s+f.del,0),'issue');
 add($('footer'),'small',meta.source);
 LEVELS.forEach((label,i) => { if(i) add(depth,'option',label).value = i; });
 depth.value = LEVELS.length-1;
@@ -100,7 +186,14 @@ $('#done').onchange = e => {
   select(selected);
 };
 add($('aside'),'h2','Findings · '+flags.length);
-for(const f of flags) jump($('aside'),f.sev+' · '+f.node.label+' — '+f.text,f.node.id,f.sev);
+if (!flags.length) add($('aside'),'small','No findings reported.');
+for (const f of flags) {
+  const item = jump($('aside'),'',f.node.id);
+  const label = add(item,'small','');
+  add(label,'strong',f.sev,f.sev);
+  label.append(f.node.label);
+  item.append(f.text);
+}
 
 function draw() {
   graph.replaceChildren();
@@ -139,9 +232,12 @@ function draw() {
   for(const {from,to} of EDGES) {
     const a = points.get(from), b = points.get(to);
     if(!a || !b) continue;
-    const line = document.createElementNS(svg.namespaceURI,'line');
-    const stroke = related.has(from)&&related.has(to)?'#5284cb':'#b2bfd0';
-    for(const [k,v] of Object.entries({x1:a.x,y1:a.y+64,x2:b.x,y2:b.y,stroke})) line.setAttribute(k,v);
+    const line = document.createElementNS(svg.namespaceURI,'path');
+    const mid = (a.y+64+b.y)/2;
+    line.setAttribute('d',`M ${a.x} ${a.y+64} C ${a.x} ${mid}, ${b.x} ${mid}, ${b.x} ${b.y}`);
+    line.setAttribute('stroke',related.has(from)&&related.has(to)?'var(--accent)':'var(--line)');
+    line.setAttribute('stroke-width','1.5');
+    line.setAttribute('fill','none');
     svg.append(line);
   }
   const active = graph.querySelector('.active');
@@ -156,10 +252,12 @@ function select(id) {
   $('#prev').disabled = index===0;
   $('#next').disabled = index===path.length-1;
   $('#done').checked = reviewed.has(id);
-  $('#progress').textContent = (index+1)+' / '+path.length+' · '+path.filter(k=>reviewed.has(k)).length+' reviewed';
+  const count = path.filter(k=>reviewed.has(k)).length;
+  $('#progress').textContent = (index+1)+' / '+path.length+' · '+count+' reviewed';
+  $('#fill').style.width = (100*count/path.length)+'%';
   draw();
   detail.replaceChildren();
-  add(detail,'small',LEVELS[n.level]+' · '+n.sub);
+  add(detail,'small',[LEVELS[n.level],n.sub].filter((v,i,all)=>v && all.indexOf(v)===i).join(' · '),'eyebrow');
   add(detail,'h2',n.label);
   add(detail,'p',n.summary);
   for(const f of n.flags) add(detail,'p',f.sev+' — '+f.text,f.sev);
