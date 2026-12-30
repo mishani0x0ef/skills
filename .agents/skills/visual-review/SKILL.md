@@ -76,7 +76,7 @@ Otherwise use [the standalone HTML template](references/template.html). Save a c
 
 Both templates use `REVIEW_META`, `LEVELS`, `NODES`, `EDGES`, and `REVIEW_PATH`. Follow the example fields in the selected template. Treat review content as data. For HTML, replace only the JSON inside `#review-data`. Serialize with a JSON encoder and escape every literal `<` as `\u003c` in the serialized string before embedding it. For Canvas, use quoted string literals for untrusted content.
 
-For HTML file links, add an optional `url` to each file pointing to its exact revision and line when known. Otherwise show the relative path and line. Keep private absolute paths out of shared artifacts.
+For HTML, set `REVIEW_META.url` to the canonical PR or MR URL. The template links each file to its changes in the review. Use the exact repository-relative `path` (new path for renames, original path for deletions), without URL encoding. For other hosts or a verified custom diff link, supply `file.diffUrl`. Use `file.url` only as a fallback when no review diff is available. Without a link, show the path and line. Keep private absolute paths out of shared artifacts.
 
 Verify the template data, file coverage, edges, and review path. When a preview is available, check depth filtering, navigation, findings, and reviewed state. Report checks you could not run.
 

@@ -157,6 +157,28 @@ function link(parent,text,url) {
   el.rel = 'noreferrer';
   return el;
 }
+// Both hosts identify files by hashing the unescaped repository-relative path.
+async function fileLink(row,file) {
+  const text = file.path+(file.line?':'+file.line:'');
+  const review = (meta.url || '').split(/[?#]/)[0].replace(/\/$/,'');
+  const github = /\/pull\/\d+$/.test(review);
+  const gitlab = /\/-\/merge_requests\/\d+$/.test(review);
+  if (file.diffUrl || !(github || gitlab)) {
+    return link(row,text,file.diffUrl || file.url);
+  }
+
+  const changes = review+(github?'/files':'/diffs');
+  const anchor = link(row,text,changes);
+  if (!anchor.href || !globalThis.crypto?.subtle) return;
+  try {
+    const bytes = new TextEncoder().encode(file.path);
+    const digest = await crypto.subtle.digest(github?'SHA-256':'SHA-1',bytes);
+    const hash = Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+    anchor.hash = (github?'diff-':'')+hash;
+  } catch {
+    // Restricted browsers can still open the full review diff.
+  }
+}
 function jump(parent,text,id,css) {
   const el = add(parent,'button',text,css);
   el.onclick = () => select(id);
@@ -266,7 +288,7 @@ function select(id) {
   if(n.files.length) add(detail,'h3','Files');
   for(const file of n.files) {
     const row = add(detail,'div','','row');
-    link(row,file.path+(file.line?':'+file.line:''),file.url);
+    fileLink(row,file);
     add(row,'small','+'+file.add+' −'+file.del);
   }
   const links = add(detail,'div','','row');
